@@ -34,67 +34,11 @@ jobs:
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@v2
 
-      - name: Prepare authorized renderer assets
-        shell: powershell
-        env:
-          RENDERER_ASSETS_URL: ${{ secrets.RENDERER_ASSETS_URL }}
-          RENDERER_ASSETS_TOKEN: ${{ secrets.RENDERER_ASSETS_TOKEN }}
-          RENDERER_DIR: ${{ vars.RENDERER_DIR }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $targetDir = if ($env:RENDERER_DIR) { $env:RENDERER_DIR } else { Join-Path $env:GITHUB_WORKSPACE 'private-assets\web' }
-          $required = @('playstation-renderer.html', 'xbox-renderer.html')
-
-          $allPresent = $true
-          foreach ($name in $required) {
-            if (!(Test-Path -LiteralPath (Join-Path $targetDir $name) -PathType Leaf)) {
-              $allPresent = $false
-            }
-          }
-
-          if (-not $allPresent) {
-            if (-not $env:RENDERER_ASSETS_URL) {
-              throw @"
-          Missing required gitignored renderer inputs: playstation-renderer.html and xbox-renderer.html.
-          Because these files exceed the GitHub Actions secret size limit (48 KB), configure one of:
-            1. Secret RENDERER_ASSETS_URL pointing to a .zip archive containing both HTML files
-               (and optionally RENDERER_ASSETS_TOKEN for Bearer authentication).
-            2. Repository variable RENDERER_DIR pointing to an existing directory on a self-hosted runner.
-          "@
-            }
-
-            $targetDir = Join-Path $env:GITHUB_WORKSPACE 'private-assets\web'
-            $tmpDir = Join-Path $env:RUNNER_TEMP 'meritline-renderers'
-            $zipPath = Join-Path $tmpDir 'renderers.zip'
-            $extractDir = Join-Path $tmpDir 'extracted'
-            New-Item -ItemType Directory -Force -Path $targetDir, $extractDir | Out-Null
-
-            $headers = @{}
-            if ($env:RENDERER_ASSETS_TOKEN) {
-              $headers['Authorization'] = "Bearer $($env:RENDERER_ASSETS_TOKEN)"
-            }
-
-            Write-Host 'Downloading authorized renderer archive...'
-            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-            Invoke-WebRequest -UseBasicParsing -Uri $env:RENDERER_ASSETS_URL -Headers $headers -OutFile $zipPath
-            Expand-Archive -LiteralPath $zipPath -DestinationPath $extractDir -Force
-
-            foreach ($name in $required) {
-              $found = Get-ChildItem -Path $extractDir -Recurse -File -Filter $name | Select-Object -First 1
-              if (-not $found) {
-                throw "Renderer archive did not contain required file: $name"
-              }
-              Copy-Item -LiteralPath $found.FullName -Destination (Join-Path $targetDir $name) -Force
-            }
-          }
-
-          "RENDERER_DIR=$targetDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-
       - name: Build Windows DLL and release notices
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          & powershell -NoProfile -ExecutionPolicy Bypass -File .\Build.ps1 -RendererDir "$env:RENDERER_DIR" -SkipInstall
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\Build.ps1 -SkipInstall
           if ($LASTEXITCODE -ne 0) {
             throw "Build.ps1 failed with exit code $LASTEXITCODE"
           }
