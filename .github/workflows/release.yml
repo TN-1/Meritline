@@ -141,9 +141,11 @@ jobs:
       - name: Create or update draft release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           INPUT_TAG: ${{ inputs.tag }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
+          TARGET_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
 
@@ -190,6 +192,7 @@ jobs:
             echo "Creating draft release $TAG..."
             gh release create "$TAG" \
               --draft \
+              --target "$TARGET_SHA" \
               --title "Meritline $TAG" \
               --generate-notes \
               "${ASSETS[@]}"
